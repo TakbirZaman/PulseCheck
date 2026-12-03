@@ -4,8 +4,8 @@ namespace App\Jobs;
 
 use App\Models\Endpoint;
 use App\Models\PingLog;
-use App\Models\User;
 use App\Notifications\EndpointDownAlert;
+use App\Support\EndpointUrlPolicy;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -13,6 +13,7 @@ use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
+use Throwable;
 
 class PingEndpointJob implements ShouldQueue
 {
@@ -27,26 +28,44 @@ class PingEndpointJob implements ShouldQueue
 
     public function handle()
     {
+        $endpoint = Endpoint::with('user')->find($this->endpoint->id);
+        if (!$endpoint || !$endpoint->is_active) return;
+        $this->endpoint = $endpoint;
+
         $startTime = microtime(true);
+        $statusCode = null;
+        $isSuccess = false;
+        $errorMessage = null;
 
         try {
-            $response = Http::timeout($this->endpoint->timeout)
-                ->withOptions(['allow_redirects' => true])
-                ->send($this->endpoint->method, $this->endpoint->url);
+            if (!extension_loaded('curl') || !defined('CURLOPT_RESOLVE')) {
+                throw new \RuntimeException('Secure DNS-pinned HTTP monitoring requires the PHP cURL extension.');
+            }
 
-            $responseTimeMs = (int) ((microtime(true) - $startTime) * 1000);
+            // Resolve and validate again in the worker to prevent DNS rebinding
+            // between endpoint creation and execution. Pin cURL to the checked IP.
+            $target = EndpointUrlPolicy::resolvePublicAddress($endpoint->url);
+            $resolved = str_contains($target['ip'], ':')
+                ? $target['host'] . ':' . $target['port'] . ':[' . $target['ip'] . ']'
+                : $target['host'] . ':' . $target['port'] . ':' . $target['ip'];
+
+            $response = Http::connectTimeout(5)
+                ->timeout(min(max((int) $endpoint->timeout, 1), 30))
+                ->withOptions([
+                    'allow_redirects' => false,
+                    'curl' => [CURLOPT_RESOLVE => [$resolved]],
+                ])
+                ->send($endpoint->method, $endpoint->url);
+
             $statusCode = $response->status();
-            $isSuccess = $statusCode === $this->endpoint->expected_status_code;
-            $errorMessage = null;
-        } catch (\Exception $e) {
-            $responseTimeMs = (int) ((microtime(true) - $startTime) * 1000);
-            $statusCode = null;
-            $isSuccess = false;
-            $errorMessage = $e->getMessage();
+            $isSuccess = $statusCode === (int) $endpoint->expected_status_code;
+        } catch (Throwable $exception) {
+            $errorMessage = mb_substr($exception->getMessage(), 0, 250);
         }
 
+        $responseTimeMs = (int) ((microtime(true) - $startTime) * 1000);
         PingLog::create([
-            'endpoint_id' => $this->endpoint->id,
+            'endpoint_id' => $endpoint->id,
             'status_code' => $statusCode,
             'response_time_ms' => $responseTimeMs,
             'is_success' => $isSuccess,
@@ -54,16 +73,16 @@ class PingEndpointJob implements ShouldQueue
             'pinged_at' => now(),
         ]);
 
-        $this->endpoint->update(['last_pinged_at' => now()]);
+        $endpoint->update(['last_pinged_at' => now()]);
 
-        if (!$isSuccess) {
+        if (!$isSuccess && $endpoint->user) {
             try {
-                $users = User::all();
-                if ($users->isNotEmpty()) {
-                    Notification::send($users, new EndpointDownAlert($this->endpoint, $statusCode, $errorMessage));
-                }
-            } catch (\Exception $e) {
-                // notification failed silently
+                Notification::send(
+                    [$endpoint->user],
+                    new EndpointDownAlert($endpoint, $statusCode, $errorMessage)
+                );
+            } catch (Throwable $exception) {
+                report($exception);
             }
         }
     }
