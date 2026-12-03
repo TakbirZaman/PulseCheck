@@ -67,7 +67,7 @@ class EndpointController extends Controller
         $this->assertOwned($endpoint);
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'url' => ['required', 'url', 'max:255'],
+            'url' => ['required', 'url', 'max:255', function ($attribute, $value, $fail) { if (!EndpointUrlPolicy::isAllowed($value)) $fail('The URL must resolve only to public IP addresses on HTTP or HTTPS standard ports.'); }],
             'method' => ['required', 'in:GET,POST,PUT,PATCH,DELETE,HEAD,OPTIONS'],
             'expected_status_code' => ['required', 'integer', 'min:100', 'max:599'],
             'timeout' => ['required', 'integer', 'min:1', 'max:300'],
