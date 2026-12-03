@@ -4,15 +4,15 @@ namespace App\Jobs;
 
 use App\Models\Endpoint;
 use App\Models\PingLog;
-use App\Models\User;
 use App\Notifications\EndpointDownAlert;
+use App\Support\PublicUrlValidator;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Notification;
+use Throwable;
 
 class PingEndpointJob implements ShouldQueue
 {
@@ -25,25 +25,32 @@ class PingEndpointJob implements ShouldQueue
         $this->endpoint = $endpoint;
     }
 
-    public function handle()
+    public function handle(): void
     {
         $startTime = microtime(true);
+        $statusCode = null;
+        $isSuccess = false;
+        $errorMessage = null;
 
         try {
-            $response = Http::timeout($this->endpoint->timeout)
-                ->withOptions(['allow_redirects' => true])
+            // Revalidate at execution time; the DNS answer may have changed since creation.
+            PublicUrlValidator::assertSafe($this->endpoint->url);
+
+            $response = Http::timeout(min((int) $this->endpoint->timeout, 30))
+                ->connectTimeout(5)
+                ->withOptions([
+                    'allow_redirects' => false,
+                    'verify' => true,
+                ])
                 ->send($this->endpoint->method, $this->endpoint->url);
 
-            $responseTimeMs = (int) ((microtime(true) - $startTime) * 1000);
             $statusCode = $response->status();
-            $isSuccess = $statusCode === $this->endpoint->expected_status_code;
-            $errorMessage = null;
-        } catch (\Exception $e) {
-            $responseTimeMs = (int) ((microtime(true) - $startTime) * 1000);
-            $statusCode = null;
-            $isSuccess = false;
-            $errorMessage = $e->getMessage();
+            $isSuccess = $statusCode === (int) $this->endpoint->expected_status_code;
+        } catch (Throwable $exception) {
+            $errorMessage = mb_substr($exception->getMessage(), 0, 1000);
         }
+
+        $responseTimeMs = (int) ((microtime(true) - $startTime) * 1000);
 
         PingLog::create([
             'endpoint_id' => $this->endpoint->id,
@@ -56,14 +63,13 @@ class PingEndpointJob implements ShouldQueue
 
         $this->endpoint->update(['last_pinged_at' => now()]);
 
-        if (!$isSuccess) {
+        if (!$isSuccess && $this->endpoint->user) {
             try {
-                $users = User::all();
-                if ($users->isNotEmpty()) {
-                    Notification::send($users, new EndpointDownAlert($this->endpoint, $statusCode, $errorMessage));
-                }
-            } catch (\Exception $e) {
-                // notification failed silently
+                $this->endpoint->user->notify(
+                    new EndpointDownAlert($this->endpoint, $statusCode, $errorMessage)
+                );
+            } catch (Throwable $exception) {
+                report($exception);
             }
         }
     }
