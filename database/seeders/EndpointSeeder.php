@@ -3,13 +3,19 @@
 namespace Database\Seeders;
 
 use App\Models\Endpoint;
+use App\Models\User;
 use Illuminate\Database\Seeder;
 
 class EndpointSeeder extends Seeder
 {
     public function run()
     {
+        $user = User::query()->orderBy('id')->first();
+        if (!$user) return;
+
         Endpoint::create([
+            'user_id' => $user->id,
+            'user_id' => $user->id,
             'name' => 'Google',
             'url' => 'https://www.google.com',
             'method' => 'GET',
