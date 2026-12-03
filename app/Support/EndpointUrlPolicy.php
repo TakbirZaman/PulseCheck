@@ -2,7 +2,8 @@
 
 namespace App\Support;
 
-use RuntimeException;\nuse Throwable;
+use RuntimeException;
+use Throwable;
 
 class EndpointUrlPolicy
 {
@@ -45,7 +46,9 @@ class EndpointUrlPolicy
         }
 
         $addresses = array_values(array_unique($addresses));
-        if (!$addresses) throw new RuntimeException('Endpoint host did not resolve to a public IP address.');
+        if (!$addresses) {
+            throw new RuntimeException('Endpoint host did not resolve to a public IP address.');
+        }
         foreach ($addresses as $address) {
             if (filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
                 throw new RuntimeException('Private, loopback, link-local, and reserved IP addresses are not allowed.');
