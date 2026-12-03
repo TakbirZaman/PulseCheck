@@ -19,7 +19,10 @@ class EndpointUrlPolicy
         }
 
         $scheme = strtolower($parts['scheme']);
-        $host = trim(strtolower(rtrim($parts['host'], '.')), '[]');
+        $host = strtolower($parts['host']);
+        if (str_starts_with($host, '[') && str_ends_with($host, ']')) {
+            $host = substr($host, 1, -1);
+        }
         $port = $parts['port'] ?? ($scheme === 'https' ? 443 : 80);
         if (!in_array($scheme, ['http', 'https'], true)
             || isset($parts['user']) || isset($parts['pass'])
@@ -27,7 +30,7 @@ class EndpointUrlPolicy
             || !in_array($port, [80, 443], true)
             || ($scheme === 'https' && $port !== 443)
             || ($scheme === 'http' && $port !== 80)
-            || $host === '' || str_contains($host, '%')) {
+            || $host === '' || str_contains($host, '%') || str_ends_with($host, '.') || preg_match('/[^\\x20-\\x7e]/', $host)) {
             throw new RuntimeException('Only public HTTP/HTTPS endpoints on standard ports are allowed.');
         }
 
