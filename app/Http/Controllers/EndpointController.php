@@ -88,7 +88,12 @@ class EndpointController extends Controller
         return redirect(route('endpoints.index'))->with('success', 'Endpoint deleted successfully.');
     }
 
-    private function assertOwned(Endpoint $endpoint): void\n    {\n        abort_unless($endpoint->user_id === auth()->id(), 404);\n    }\n\n    public function toggle(Endpoint $endpoint)
+    private function assertOwned(Endpoint $endpoint): void
+    {
+        abort_unless((int) $endpoint->user_id === (int) auth()->id(), 404);
+    }
+
+    public function toggle(Endpoint $endpoint)
     {
         $this->assertOwned($endpoint);
         $endpoint->update(['is_active' => !$endpoint->is_active]);
