@@ -10,6 +10,7 @@ class Endpoint extends Model
     use HasFactory;
 
     protected $fillable = [
+        'user_id',
         'name',
         'url',
         'method',
@@ -25,7 +26,7 @@ class Endpoint extends Model
         'last_pinged_at' => 'datetime',
     ];
 
-    public function pingLogs()
+    public function user()\n    {\n        return $this->belongsTo(User::class);\n    }\n\n    public function pingLogs()
     {
         return $this->hasMany(PingLog::class);
     }
