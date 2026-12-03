@@ -2,13 +2,13 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Endpoint;
+use Illuminate\Http\Request;
 
 class DashboardController extends Controller
 {
-    public function __invoke()
+    public function __invoke(Request $request)
     {
-        $endpoints = Endpoint::with('latestPingLog')->orderBy('name')->get();
+        $endpoints = $request->user()->endpoints()->with('latestPingLog')->orderBy('name')->get();
 
         $total = $endpoints->count();
         $up = $endpoints->filter(fn ($e) => $e->latestPingLog && $e->latestPingLog->is_success)->count();
