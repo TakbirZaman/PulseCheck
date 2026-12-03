@@ -2,7 +2,7 @@
 
 namespace App\Support;
 
-use RuntimeException;
+use RuntimeException;\nuse Throwable;
 
 class EndpointUrlPolicy
 {
@@ -60,7 +60,7 @@ class EndpointUrlPolicy
         try {
             self::resolvePublicAddress($url);
             return true;
-        } catch (RuntimeException $exception) {
+        } catch (Throwable $exception) {
             return false;
         }
     }
