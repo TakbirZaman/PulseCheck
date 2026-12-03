@@ -8,7 +8,7 @@ class DashboardController extends Controller
 {
     public function __invoke()
     {
-        $endpoints = Endpoint::with('latestPingLog')->orderBy('name')->get();
+        $endpoints = Endpoint::where('user_id', auth()->id())->with('latestPingLog')->orderBy('name')->get();
 
         $total = $endpoints->count();
         $up = $endpoints->filter(fn ($e) => $e->latestPingLog && $e->latestPingLog->is_success)->count();
