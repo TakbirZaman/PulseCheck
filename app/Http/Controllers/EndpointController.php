@@ -4,12 +4,13 @@ namespace App\Http\Controllers;
 
 use App\Models\Endpoint;
 use Illuminate\Http\Request;
+use App\Support\EndpointUrlPolicy;
 
 class EndpointController extends Controller
 {
     public function index()
     {
-        $endpoints = Endpoint::with('latestPingLog')->orderBy('name')->get();
+        $endpoints = Endpoint::where('user_id', auth()->id())->with('latestPingLog')->orderBy('name')->get();
         return view('endpoints.index', compact('endpoints'));
     }
 
@@ -22,7 +23,7 @@ class EndpointController extends Controller
     {
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'url' => ['required', 'url', 'max:255'],
+            'url' => ['required', 'url', 'max:255', function ($attribute, $value, $fail) { if (!EndpointUrlPolicy::isAllowed($value)) $fail('The URL must resolve only to public IP addresses on HTTP or HTTPS standard ports.'); }],
             'method' => ['required', 'in:GET,POST,PUT,PATCH,DELETE,HEAD,OPTIONS'],
             'expected_status_code' => ['required', 'integer', 'min:100', 'max:599'],
             'timeout' => ['required', 'integer', 'min:1', 'max:300'],
@@ -31,6 +32,7 @@ class EndpointController extends Controller
         ]);
 
         $validated['is_active'] = $request->boolean('is_active');
+        $validated['user_id'] = $request->user()->id;
         Endpoint::create($validated);
 
         return redirect(route('endpoints.index'))->with('success', 'Endpoint created successfully.');
@@ -38,6 +40,7 @@ class EndpointController extends Controller
 
     public function show(Endpoint $endpoint)
     {
+        $this->assertOwned($endpoint);
         $endpoint->load('latestPingLog');
         $pingLogs = $endpoint->pingLogs()->orderByDesc('pinged_at')->paginate(20);
 
@@ -55,14 +58,16 @@ class EndpointController extends Controller
 
     public function edit(Endpoint $endpoint)
     {
+        $this->assertOwned($endpoint);
         return view('endpoints.edit', compact('endpoint'));
     }
 
     public function update(Request $request, Endpoint $endpoint)
     {
+        $this->assertOwned($endpoint);
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'url' => ['required', 'url', 'max:255'],
+            'url' => ['required', 'url', 'max:255', function ($attribute, $value, $fail) { if (!EndpointUrlPolicy::isAllowed($value)) $fail('The URL must resolve only to public IP addresses on HTTP or HTTPS standard ports.'); }],
             'method' => ['required', 'in:GET,POST,PUT,PATCH,DELETE,HEAD,OPTIONS'],
             'expected_status_code' => ['required', 'integer', 'min:100', 'max:599'],
             'timeout' => ['required', 'integer', 'min:1', 'max:300'],
@@ -78,12 +83,19 @@ class EndpointController extends Controller
 
     public function destroy(Endpoint $endpoint)
     {
+        $this->assertOwned($endpoint);
         $endpoint->delete();
         return redirect(route('endpoints.index'))->with('success', 'Endpoint deleted successfully.');
     }
 
+    private function assertOwned(Endpoint $endpoint): void
+    {
+        abort_unless((int) $endpoint->user_id === (int) auth()->id(), 404);
+    }
+
     public function toggle(Endpoint $endpoint)
     {
+        $this->assertOwned($endpoint);
         $endpoint->update(['is_active' => !$endpoint->is_active]);
         $status = $endpoint->is_active ? 'activated' : 'deactivated';
         return redirect()->back()->with('success', "Endpoint {$status} successfully.");
