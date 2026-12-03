@@ -52,7 +52,8 @@ class PingEndpointJob implements ShouldQueue
             $response = Http::connectTimeout(5)
                 ->timeout(min(max((int) $endpoint->timeout, 1), 30))
                 ->withOptions([
-                    'allow_redirects' => false,\n                    'proxy' => '',
+                    'allow_redirects' => false,
+                    'proxy' => '',
                     'curl' => [CURLOPT_RESOLVE => [$resolved]],
                 ])
                 ->send($endpoint->method, $endpoint->url);
