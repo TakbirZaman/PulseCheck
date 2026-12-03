@@ -10,6 +10,7 @@ class Endpoint extends Model
     use HasFactory;
 
     protected $fillable = [
+        'user_id',
         'name',
         'url',
         'method',
@@ -24,6 +25,11 @@ class Endpoint extends Model
         'is_active' => 'boolean',
         'last_pinged_at' => 'datetime',
     ];
+
+    public function user()
+    {
+        return $this->belongsTo(User::class);
+    }
 
     public function pingLogs()
     {
