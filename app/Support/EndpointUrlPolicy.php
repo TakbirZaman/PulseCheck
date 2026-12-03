@@ -18,7 +18,7 @@ class EndpointUrlPolicy
         }
 
         $scheme = strtolower($parts['scheme']);
-        $host = strtolower(rtrim($parts['host'], '.'));
+        $host = trim(strtolower(rtrim($parts['host'], '.')), '[]');
         $port = $parts['port'] ?? ($scheme === 'https' ? 443 : 80);
         if (!in_array($scheme, ['http', 'https'], true)
             || isset($parts['user']) || isset($parts['pass'])
