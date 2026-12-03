@@ -26,7 +26,12 @@ class Endpoint extends Model
         'last_pinged_at' => 'datetime',
     ];
 
-    public function user()\n    {\n        return $this->belongsTo(User::class);\n    }\n\n    public function pingLogs()
+    public function user()
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    public function pingLogs()
     {
         return $this->hasMany(PingLog::class);
     }
