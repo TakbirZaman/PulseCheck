@@ -13,7 +13,7 @@ class MonitorEndpointsCommand extends Command
 
     public function handle()
     {
-        $endpoints = Endpoint::active()->get()->filter(
+        $endpoints = Endpoint::active()->whereNotNull('user_id')->get()->filter(
             fn (Endpoint $endpoint) => is_null($endpoint->last_pinged_at)
                 || $endpoint->last_pinged_at->lte(now()->subMinutes($endpoint->interval_minutes))
         );
